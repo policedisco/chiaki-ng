@@ -9,6 +9,7 @@
 
 #include <fcntl.h>
 #include <stdbool.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <errno.h>
 #include <string.h>
@@ -43,7 +44,10 @@
 #define TAKION_INBOUND_STREAMS 0x64
 
 #define TAKION_REORDER_QUEUE_SIZE_EXP 4 // => 16 entries
-#define TAKION_AV_VIDEO_REORDER_QUEUE_SIZE_EXP 6 // => 64 entries
+// Steam Deck (always on Wi-Fi): a Wi-Fi stall releases a whole burst of packets at once.
+// 64 entries was about one 1080p frame, so a burst made the queue drop from its start.
+// 512 matches the frame processor's UNIT_SLOTS_MAX.
+#define TAKION_AV_VIDEO_REORDER_QUEUE_SIZE_EXP 9 // => 512 entries
 #define TAKION_AV_REORDER_TIMEOUT_US 16000 // ~1 frame at 60fps
 
 #define TAKION_POSTPONE_PACKETS_SIZE 32
@@ -189,6 +193,78 @@ static ChiakiErrorCode takion_recv_message_cookie_ack(ChiakiTakion *takion);
 static void takion_handle_packet_av(ChiakiTakion *takion, uint8_t base_type, uint8_t *buf, size_t buf_size);
 static ChiakiErrorCode takion_read_extra_sock_messages(ChiakiTakion *takion);
 
+/*
+ * Steam Deck / Wi-Fi socket tuning (borrowed from Moonlight's approach).
+ *
+ * The a_rwnd value (100 KiB) is part of the protocol and stays as advertised, but it is far too
+ * small for the kernel's UDP receive buffer on Wi-Fi: at 40 Mbit/s it holds only ~20 ms, so any
+ * radio stall (power save wake-up, background scan, retries) makes the kernel drop datagrams,
+ * which then show up as "packet loss". Ask for a much larger buffer, and mark our outgoing
+ * traffic (input, acks, congestion reports) as voice so mac80211 sends it in the WMM VO queue.
+ *
+ * Override the size with CHIAKI_RCVBUF_KB. All of this is best-effort and never fails the session.
+ */
+#define TAKION_RCVBUF_WANTED_BYTES (4 * 1024 * 1024)
+
+static void takion_tune_socket(ChiakiTakion *takion)
+{
+	int family = AF_INET;
+	struct sockaddr_storage local_addr;
+	socklen_t local_addr_len = sizeof(local_addr);
+	if(getsockname(takion->sock, (struct sockaddr *)&local_addr, &local_addr_len) == 0)
+		family = local_addr.ss_family;
+
+	int wanted = TAKION_RCVBUF_WANTED_BYTES;
+	const char *env = getenv("CHIAKI_RCVBUF_KB");
+	if(env && *env)
+	{
+		long kb = strtol(env, NULL, 10);
+		if(kb > 0 && kb < 1024 * 1024)
+			wanted = (int)(kb * 1024);
+	}
+	if(wanted < (int)takion->a_rwnd)
+		wanted = (int)takion->a_rwnd;
+
+	bool set = false;
+#if defined(__linux__) && defined(SO_RCVBUFFORCE)
+	// Ignores net.core.rmem_max, but needs CAP_NET_ADMIN, so usually fails quietly.
+	set = setsockopt(takion->sock, SOL_SOCKET, SO_RCVBUFFORCE, (const CHIAKI_SOCKET_BUF_TYPE)&wanted, sizeof(wanted)) == 0;
+#endif
+	if(!set)
+		setsockopt(takion->sock, SOL_SOCKET, SO_RCVBUF, (const CHIAKI_SOCKET_BUF_TYPE)&wanted, sizeof(wanted));
+
+	int effective = 0;
+	socklen_t len = sizeof(effective);
+	if(getsockopt(takion->sock, SOL_SOCKET, SO_RCVBUF, (CHIAKI_SOCKET_BUF_TYPE)&effective, &len) == 0)
+	{
+#if defined(__linux__)
+		effective /= 2; // Linux reports double the usable size (bookkeeping overhead)
+#endif
+		if(effective < wanted / 2)
+			CHIAKI_LOGW(takion->log, "Takion UDP receive buffer is only %d KiB (wanted %d KiB). "
+				"On Wi-Fi this causes packet loss; raise it with: sudo sysctl -w net.core.rmem_max=%d",
+				effective / 1024, wanted / 1024, wanted * 2);
+		else
+			CHIAKI_LOGI(takion->log, "Takion UDP receive buffer: %d KiB", effective / 1024);
+	}
+
+#if defined(__linux__)
+	int prio = 6; // TC_PRIO_INTERACTIVE -> WMM AC_VO on mac80211
+	setsockopt(takion->sock, SOL_SOCKET, SO_PRIORITY, &prio, sizeof(prio));
+#endif
+#if !defined(_WIN32)
+	int tos = 0xb8; // DSCP EF
+	if(family == AF_INET6)
+	{
+#ifdef IPV6_TCLASS
+		setsockopt(takion->sock, IPPROTO_IPV6, IPV6_TCLASS, (const CHIAKI_SOCKET_BUF_TYPE)&tos, sizeof(tos));
+#endif
+	}
+	else
+		setsockopt(takion->sock, IPPROTO_IP, IP_TOS, (const CHIAKI_SOCKET_BUF_TYPE)&tos, sizeof(tos));
+#endif
+}
+
 CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_connect(ChiakiTakion *takion, ChiakiTakionConnectInfo *info, chiaki_socket_t *sock)
 {
 	ChiakiErrorCode ret = CHIAKI_ERR_SUCCESS;
@@ -269,6 +345,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_connect(ChiakiTakion *takion, Chiaki
 			ret = CHIAKI_ERR_NETWORK;
 			goto error_sock;
 		}
+		takion_tune_socket(takion);
 
 #if defined(__APPLE__) && TARGET_OS_OSX
 		SInt32 majorVersion;
@@ -357,6 +434,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_connect(ChiakiTakion *takion, Chiaki
 			ret = CHIAKI_ERR_NETWORK;
 			goto error_sock;
 		}
+		takion_tune_socket(takion);
 		if(info->ip_dontfrag)
 		{
 #if defined(__APPLE__) && TARGET_OS_OSX
