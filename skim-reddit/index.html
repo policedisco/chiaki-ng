@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121315">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Skim">
+<title>Skim — ad-free Reddit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#121315);--card:light-dark(#fff,#1c1d20);--ink:light-dark(#151515,#ecebe8);--mute:light-dark(#6b6862,#9a978f);--line:light-dark(#d6d2cb,#2c2d31);--acc:#c8371e;--acc2:light-dark(#c8371e,#ff6a4d);--media:light-dark(#151515,#000)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Schibsted Grotesk',system-ui,-apple-system,sans-serif;overflow-x:clip}
+body.lock{overflow:hidden}
+a{color:inherit;text-decoration:none}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.bar{display:flex;align-items:center;gap:6px;max-width:760px;margin:auto;padding:8px 12px}
+.logo{font-weight:700;font-size:22px;letter-spacing:-.03em;padding-right:4px;cursor:pointer}
+.logo b{color:var(--acc2)}
+.field{flex:1;display:flex;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 10px;height:42px}
+.field span{color:var(--mute)}
+.field input{flex:1;border:0;background:none;outline:0;font-size:16px;height:100%;padding:0 2px}
+.field:focus-within{border-color:var(--acc2)}
+.ib{width:42px;height:42px;border:0;background:none;border-radius:10px;display:grid;place-items:center;cursor:pointer;flex:none;padding:0}
+.ib:hover{background:var(--card)}
+.ib svg{width:22px;height:22px}
+.ib.on{color:var(--acc2)}
+.ib.on svg{fill:currentColor}
+.row{display:flex;gap:6px;max-width:760px;margin:auto;padding:0 12px 8px;overflow-x:auto;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+#sbar{padding-top:0}
+.chip{flex:none;height:34px;padding:0 13px;border-radius:17px;border:1px solid var(--line);background:var(--card);display:inline-flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;white-space:nowrap}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+select.chip{appearance:none;-webkit-appearance:none}
+main{max-width:760px;margin:auto;padding:10px 0 20px}
+.post{background:var(--card);border-block:1px solid var(--line);padding:12px 14px;margin-bottom:10px}
+@media(min-width:780px){.post{border:1px solid var(--line);border-radius:14px;overflow:hidden}}
+.meta{font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center}
+.meta .sr{color:var(--ink);font-weight:600}
+.meta a:hover{text-decoration:underline}
+.tag{font-size:12px;padding:1px 7px;border-radius:6px;background:var(--bg);color:var(--ink);max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag.nsfw{background:var(--acc);color:#fff}
+.tag.pin{background:#2f7d4f;color:#fff}
+h2{font-size:18px;line-height:1.3;margin:6px 0 8px;font-weight:600;overflow-wrap:anywhere}
+h1{font-size:22px;line-height:1.25;margin:6px 0 10px;overflow-wrap:anywhere}
+.md{overflow-wrap:anywhere;font-size:15px}
+.md p{margin:0 0 .65em}.md>:last-child{margin-bottom:0}
+.md a{color:var(--acc2);text-decoration:underline;text-underline-offset:2px}
+.md blockquote{margin:0 0 .65em;padding-left:10px;border-left:3px solid var(--line);color:var(--mute)}
+.md pre{background:var(--bg);padding:8px 10px;border-radius:8px;overflow-x:auto;font-size:13px}
+.md code{background:var(--bg);padding:0 4px;border-radius:4px;font-size:.9em}
+.md pre code{background:none;padding:0}
+.md ul,.md ol{padding-left:1.4em;margin:0 0 .65em}
+.md table{border-collapse:collapse;display:block;overflow-x:auto;font-size:14px;margin-bottom:.65em}
+.md td,.md th{border:1px solid var(--line);padding:4px 8px}
+.md h1,.md h2,.md h3,.md h4{font-size:1.05em;margin:.4em 0}
+.md img{max-width:100%;max-height:60vh;border-radius:8px;display:block}
+.md-spoiler-text{background:var(--ink);color:transparent;border-radius:3px;cursor:pointer}
+.md-spoiler-text.rev{background:var(--bg);color:inherit}
+.clamp{max-height:9.6em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);cursor:pointer;margin-bottom:6px}
+.m{margin:8px -14px;background:var(--media);position:relative;overflow:hidden}
+.m img,.m video{display:block;width:100%;height:auto;max-height:78vh;object-fit:contain;margin:auto}
+.vid{cursor:pointer}
+.play{position:absolute;inset:0;margin:auto;width:66px;height:66px;border-radius:50%;background:rgba(0,0,0,.62);color:#fff;border:0;display:grid;place-items:center;cursor:pointer}
+.play svg{width:30px;height:30px;fill:#fff;stroke:none;margin-left:4px}
+.badge{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;padding:2px 8px;border-radius:10px;pointer-events:none}
+.gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.gal::-webkit-scrollbar{display:none}
+.gal>div{flex:0 0 100%;scroll-snap-align:center;display:grid;place-items:center}
+.gal img,.gal video{width:100%;height:100%;max-height:none;object-fit:contain}
+.gnav{position:absolute;top:0;bottom:0;margin:auto;width:40px;height:40px;border-radius:50%;border:0;background:rgba(0,0,0,.5);color:#fff;display:grid;place-items:center;cursor:pointer}
+.gnav.p{left:8px}.gnav.n{right:8px}
+.blur img,.blur video{filter:blur(30px);transform:scale(1.1)}
+.blur .play{display:none}
+.blur::after{content:attr(data-why);position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-weight:700;font-size:15px;background:rgba(0,0,0,.25);cursor:pointer}
+.lk{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0 8px;font-size:14px;color:var(--mute);overflow:hidden}
+.lk img{width:76px;height:56px;object-fit:cover;border-radius:6px;flex:none}
+.lk span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lk.blur img{filter:blur(10px)}.lk.blur::after{display:none}
+.acts{display:flex;align-items:center;gap:4px;margin:4px -8px -4px;font-size:14px;color:var(--mute)}
+.acts>*{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 9px;border-radius:9px;border:0;background:none;cursor:pointer;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acts>a:hover,.acts>button:hover{background:var(--bg);color:var(--ink)}
+.acts .share{margin-left:auto}
+.acts .out{max-width:45%}
+#status{max-width:760px;margin:0 auto 40px;padding:16px;text-align:center;color:var(--mute);font-size:15px}
+#status button{margin-top:10px}
+.btn{height:42px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+#sheet{position:fixed;inset:0;z-index:10;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
+#sheet>header{position:sticky}
+#sheet .wrap{max-width:760px;margin:auto;padding:0 0 60px}
+#sheet .post{margin-bottom:0}
+.ctitle{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cwrap{padding:4px 14px 20px;background:var(--card);border-bottom:1px solid var(--line)}
+@media(min-width:780px){.cwrap{border:1px solid var(--line);border-radius:14px;margin-top:10px}}
+.ctools{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0 4px;font-size:14px;color:var(--mute)}
+.cm{margin-top:12px}
+.cm .cm{border-left:2px solid var(--c,var(--line));padding-left:11px;margin-left:2px}
+.ch{font-size:13px;color:var(--mute);cursor:pointer;display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center;min-height:24px;user-select:none}
+.ch b{color:var(--ink);font-weight:600}
+.ch .op{color:var(--acc2);font-weight:700}
+.ch .mod{color:#2f7d4f;font-weight:700}
+.cb{margin-top:2px}
+.cm.col>.cb,.cm.col>.kids{display:none}
+.cm.col>.ch{opacity:.75}
+.cm.col>.ch::after{content:'+' attr(data-n);margin-left:auto;font-weight:700}
+.more{display:inline-block;margin-top:10px;font-size:14px;color:var(--acc2);font-weight:600;cursor:pointer;background:none;border:0;padding:6px 0}
+.k1{--c:#c8371e}.k2{--c:#2f7dbf}.k3{--c:#2f9d6a}.k4{--c:#c79a1d}.k5{--c:#8a5cc7}.k0{--c:#7a7770}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:0;width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 40px)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+dialog form{padding:18px 18px 16px;display:grid;gap:14px}
+dialog h3{margin:0;font-size:20px}
+.opt{display:flex;align-items:center;gap:12px;font-size:15px;cursor:pointer;min-height:32px}
+.opt input{width:20px;height:20px;accent-color:var(--acc);flex:none}
+dialog label.txt{display:grid;gap:6px;font-size:14px;color:var(--mute)}
+dialog input[type=text],dialog textarea{width:100%;font-size:16px;padding:9px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+dialog .foot{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.note{font-size:13px;color:var(--mute);margin:0}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;z-index:20}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#totop{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:none;place-items:center;cursor:pointer;z-index:4;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+#totop.show{display:grid}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header id="top">
+  <div class="bar">
+    <span class="logo" id="logo" role="button" tabindex="0" title="Back to home">Sk<b>i</b>m</span>
+    <form class="field" id="go" autocomplete="off"><span>r/</span><input id="sub" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="all" aria-label="Go to subreddit" enterkeyhint="go"></form>
+    <button class="ib" id="fav" title="Add to favourites" aria-label="Add to favourites"></button>
+    <button class="ib" id="sbtn" title="Search" aria-label="Search"></button>
+    <button class="ib" id="gear" title="Settings" aria-label="Settings"></button>
+  </div>
+  <div class="row" id="sbar" hidden>
+    <form class="field" id="sform" autocomplete="off"><input id="q" type="search" placeholder="Search posts" aria-label="Search posts" enterkeyhint="search"></form>
+  </div>
+  <nav class="row" id="chips" aria-label="Subreddits"></nav>
+  <nav class="row" id="sorts" aria-label="Sort"></nav>
+</header>
+<main id="feed" aria-live="polite"></main>
+<div id="status"></div>
+<button id="totop" aria-label="Back to top"></button>
+
+<section id="sheet" hidden aria-label="Post and comments">
+  <header><div class="bar"><button class="ib" id="close" aria-label="Back"></button><span class="ctitle" id="ctitle"></span><button class="ib" id="cshare" aria-label="Share"></button></div></header>
+  <div class="wrap" id="cbody"></div>
+</section>
+
+<dialog id="settings">
+  <form method="dialog" id="sf">
+    <h3>Settings</h3>
+    <label class="txt">Home subreddit<input type="text" id="s-home" placeholder="all" autocapitalize="off" spellcheck="false"></label>
+    <label class="opt"><input type="checkbox" id="s-blur">Blur NSFW images</label>
+    <label class="opt"><input type="checkbox" id="s-hide">Hide NSFW posts completely</label>
+    <label class="opt"><input type="checkbox" id="s-spoil">Blur spoilers</label>
+    <label class="opt"><input type="checkbox" id="s-gif">Autoplay GIFs</label>
+    <label class="opt"><input type="checkbox" id="s-pin">Hide pinned posts</label>
+    <label class="txt">Hide these subreddits from r/all and r/popular (comma separated)<textarea id="s-mute" rows="2" autocapitalize="off" spellcheck="false" placeholder="e.g. politics, nba"></textarea></label>
+    <p class="note">Settings and favourites are stored only in this browser. No account, no tracking, no ads.</p>
+    <div class="foot"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn pri" value="ok" id="s-save">Save</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const I = {
+  star:'<svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>',
+  search:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+  gear:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  up:'<svg viewBox="0 0 24 24"><path d="M12 4l7 8h-4v8H9v-8H5z"/></svg>',
+  cm:'<svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
+  out:'<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+  share:'<svg viewBox="0 0 24 24"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/></svg>',
+  back:'<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
+  next:'<svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>',
+  play:'<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>',
+  top:'<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
+  refresh:'<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg>'
+};
+$('fav').innerHTML = I.star; $('sbtn').innerHTML = I.search; $('gear').innerHTML = I.gear;
+$('close').innerHTML = I.back; $('cshare').innerHTML = I.share; $('totop').innerHTML = I.top;
+
+/* ---------- storage ---------- */
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('skim.'+k); return v ? JSON.parse(v) : d }catch{ return d } },
+  set(k, v){ try{ localStorage.setItem('skim.'+k, JSON.stringify(v)) }catch{} }
+};
+const DEF = {home:'all', blur:true, hide:false, spoil:true, gif:true, pin:false, mute:''};
+let cfg = {...DEF, ...store.get('settings', {})};
+let favs = store.get('favs', ['pics','worldnews','AskReddit','todayilearned']);
+const muted = () => new Set(cfg.mute.split(/[\s,]+/).map(s => s.replace(/^\/?r\//i,'').toLowerCase()).filter(Boolean));
+
+/* ---------- helpers ---------- */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = n => { n = +n || 0; const a = Math.abs(n); return a >= 1e6 ? (n/1e6).toFixed(1).replace(/\.0$/,'')+'m' : a >= 1e4 ? Math.round(n/1e3)+'k' : a >= 1e3 ? (n/1e3).toFixed(1).replace(/\.0$/,'')+'k' : String(n) };
+const ago = t => { const s = Date.now()/1000 - t; for (const [u,d] of [['y',31536e3],['mo',2592e3],['d',86400],['h',3600],['m',60]]) if (s >= d) return Math.floor(s/d)+u; return 'now' };
+const fmtDur = s => s ? Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0') : '';
+const toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800) };
+const subOK = s => /^[A-Za-z0-9_]{2,21}$/.test(s);
+
+/* ---------- reddit fetch, with host fallback ---------- */
+const HOSTS = ['https://www.reddit.com', 'https://old.reddit.com', 'https://api.reddit.com'];
+let hostI = 0;
+async function rj(path, q = {}){
+  const qs = new URLSearchParams({raw_json:1, ...q}).toString();
+  let err;
+  for (let k = 0; k < HOSTS.length; k++){
+    const i = (hostI + k) % HOSTS.length;
+    try {
+      const r = await fetch(HOSTS[i] + path + '.json?' + qs, {credentials:'omit'});
+      if (r.status === 404) throw Object.assign(new Error('Not found. Check the name and try again.'), {fatal:1});
+      if (r.status === 429){ err = new Error('Reddit is rate-limiting requests. Wait a minute, then try again.'); continue }
+      if (r.status === 403){ err = new Error('Reddit refused the request. The subreddit may be private, banned or quarantined, or Reddit may be blocking your network (VPNs are often blocked).'); continue }
+      if (!r.ok){ err = new Error('Reddit returned an error ('+r.status+').'); continue }
+      const j = await r.json();
+      if (j && j.reason && !j.data) throw Object.assign(new Error('This subreddit is '+j.reason+'.'), {fatal:1});
+      hostI = i; return j;
+    } catch(e){
+      if (e.fatal) throw e;
+      err = e instanceof TypeError ? new Error('Couldn’t reach Reddit. Check your connection. If you use a VPN or content blocker, Reddit may be blocking anonymous access.') : e;
+    }
+  }
+  throw err;
+}
+
+/* ---------- sanitiser for Reddit's HTML ---------- */
+const OK = new Set('A B STRONG I EM P BR UL OL LI BLOCKQUOTE CODE PRE DEL S SUP SUB H1 H2 H3 H4 H5 H6 HR TABLE THEAD TBODY TR TD TH SPAN DIV'.split(' '));
+function internal(h){
+  let m = h.match(/^(?:https?:\/\/(?:[a-z]+\.)?reddit\.com)?\/r\/(\w+)\/comments\/(\w+)/i); if (m) return '#/c/'+m[2];
+  m = h.match(/^(?:https?:\/\/(?:[a-z]+\.)?reddit\.com)?\/?r\/(\w+)\/?(?:[?#].*)?$/i); if (m) return '#/r/'+m[1];
+  m = h.match(/^(?:https?:\/\/(?:[a-z]+\.)?reddit\.com)?\/?u(?:ser)?\/([\w-]+)\/?$/i); if (m) return '#/u/'+m[1];
+  m = h.match(/^https?:\/\/redd\.it\/(\w+)/i); if (m) return '#/c/'+m[1];
+  m = h.match(/^(?:https?:\/\/(?:[a-z]+\.)?reddit\.com)?\/comments\/(\w+)/i); if (m) return '#/c/'+m[1];
+  return null;
+}
+function walk(n){
+  for (const c of [...n.children]){
+    if (!OK.has(c.tagName)){
+      if (/^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|FORM|INPUT|svg|SVG|MATH)$/.test(c.tagName)) c.remove();
+      else { walk(c); c.replaceWith(...c.childNodes) }
+      continue;
+    }
+    for (const a of [...c.attributes]){
+      const keep = (c.tagName === 'A' && a.name === 'href') || (a.name === 'class' && /^md-spoiler-text$/.test(a.value));
+      if (!keep) c.removeAttribute(a.name);
+    }
+    if (c.tagName === 'A'){
+      const h = c.getAttribute('href') || '';
+      const inn = internal(h);
+      if (inn) c.setAttribute('href', inn);
+      else if (/^https?:\/\/(preview|i)\.redd\.it\/[^?]+\.(jpe?g|png|gif|webp)/i.test(h) && c.textContent.trim() === h.trim()){
+        const img = document.createElement('img'); img.src = h; img.loading = 'lazy'; img.alt = ''; c.replaceWith(img); continue;
+      }
+      else if (/^https?:\/\//i.test(h)){ c.target = '_blank'; c.rel = 'noopener noreferrer' }
+      else if (h.startsWith('/')){ c.href = 'https://www.reddit.com' + h; c.target = '_blank'; c.rel = 'noopener noreferrer' }
+      else c.removeAttribute('href');
+    }
+    walk(c);
+  }
+}
+function clean(html){
+  if (!html) return '';
+  const d = new DOMParser().parseFromString(html, 'text/html');
+  walk(d.body);
+  return d.body.innerHTML;
+}
+
+/* ---------- media ---------- */
+const maxW = () => Math.min(1080, Math.round(Math.min(innerWidth, 760) * (devicePixelRatio || 1)));
+function pick(im){
+  if (!im) return null;
+  const rs = [...(im.resolutions || []), im.source].filter(r => r && r.url);
+  return rs.find(r => r.width >= maxW()) || rs[rs.length - 1] || null;
+}
+const ar = (w, h) => w && h ? ` width="${w}" height="${h}"` : '';
+function gallery(src){
+  const items = src.gallery_data.items.map(it => ({it, m: src.media_metadata[it.media_id]})).filter(x => x.m && x.m.status === 'valid');
+  if (!items.length) return '';
+  const f = items[0].m.s || {};
+  const ratio = f.x && f.y ? Math.max(.56, Math.min(1.6, f.y / f.x)) : 1;
+  const slides = items.map(({it, m}) => {
+    const p = (m.p || []).find(r => r.x >= maxW()) || m.s;
+    if (m.e === 'AnimatedImage' && m.s?.mp4) return `<div><video src="${esc(m.s.mp4)}" muted loop playsinline ${cfg.gif ? 'autoplay' : 'controls'} preload="metadata"></video></div>`;
+    const u = p?.u || p?.gif || m.s?.u || m.s?.gif;
+    return u ? `<div><img loading="lazy" alt="${esc(it.caption || '')}" src="${esc(u)}"></div>` : '';
+  }).join('');
+  return `<div class="gal" style="aspect-ratio:1/${ratio.toFixed(3)};max-height:78vh">${slides}</div>${items.length > 1 ? `<span class="badge">1/${items.length}</span><button class="gnav p" aria-label="Previous image">${I.back}</button><button class="gnav n" aria-label="Next image">${I.next}</button>` : ''}`;
+}
+function media(p){
+  const src = p.crosspost_parent_list?.[0] || p;
+  const why = p.over_18 && cfg.blur ? 'NSFW · tap to show' : p.spoiler && cfg.spoil ? 'Spoiler · tap to show' : '';
+  const wrap = (inner, cls = '') => `<div class="m ${cls}${why ? ' blur' : ''}" data-why="${why}">${inner}</div>`;
+  const im = src.preview?.images?.[0];
+  const pv = pick(im);
+  const rv = src.secure_media?.reddit_video || src.media?.reddit_video || src.preview?.reddit_video_preview;
+  if (src.is_gallery && src.media_metadata && src.gallery_data) return wrap(gallery(src));
+  if (rv){
+    const gif = rv.is_gif;
+    return wrap(`${pv ? `<img loading="lazy" alt=""${ar(pv.width, pv.height)} src="${esc(pv.url)}">` : `<div style="aspect-ratio:${rv.width || 16}/${rv.height || 9}"></div>`}<button class="play" aria-label="Play video">${I.play}</button>${rv.duration && !gif ? `<span class="badge">${fmtDur(rv.duration)}</span>` : ''}`,
+      `vid" data-hls="${esc(rv.hls_url || '')}" data-fb="${esc(rv.fallback_url || '')}" data-gif="${gif ? 1 : ''}`);
+  }
+  const mp4 = im?.variants?.mp4 ? pick(im.variants.mp4) : null;
+  const gifv = /^https?:\/\/i\.imgur\.com\/\w+\.gifv$/i.test(src.url || '') ? src.url.replace(/\.gifv$/i, '.mp4') : null;
+  if (mp4 || gifv){
+    const v = mp4 ? mp4.url : gifv;
+    if (cfg.gif && !why) return wrap(`<video src="${esc(v)}" ${pv ? `poster="${esc(pv.url)}"` : ''} muted loop playsinline autoplay preload="metadata"${ar(pv?.width, pv?.height)}></video>`);
+    return wrap(`${pv ? `<img loading="lazy" alt=""${ar(pv.width, pv.height)} src="${esc(pv.url)}">` : '<div style="aspect-ratio:16/9"></div>'}<button class="play" aria-label="Play">${I.play}</button><span class="badge">GIF</span>`, `vid" data-fb="${esc(v)}" data-gif="1`);
+  }
+  if (pv && (src.post_hint === 'image' || /\.(jpe?g|png|webp|gif)(\?|$)/i.test(src.url || '')))
+    return wrap(`<img loading="lazy" alt=""${ar(pv.width, pv.height)} src="${esc(pv.url)}">`);
+  if (/^https?:\/\/(i\.redd\.it|i\.imgur\.com)\/.+\.(jpe?g|png|webp|gif)$/i.test(src.url || ''))
+    return wrap(`<img loading="lazy" alt="" src="${esc(src.url)}">`);
+  if (!src.is_self && src.url && !/^\/r\//.test(src.url) && !internal(src.url)){
+    const th = pv ? pick({resolutions: im.resolutions?.slice(0, 2), source: im.source}) : (/^https?:/.test(src.thumbnail || '') ? {url: src.thumbnail} : null);
+    if (src.post_hint === 'rich:video' && pv) return wrap(`<a href="${esc(src.url)}" target="_blank" rel="noopener"><img loading="lazy" alt=""${ar(pv.width, pv.height)} src="${esc(pv.url)}"><span class="play">${I.play}</span><span class="badge">${esc(src.domain)}</span></a>`);
+    return `<a class="lk${why ? ' blur' : ''}" href="${esc(src.url)}" target="_blank" rel="noopener">${th ? `<img loading="lazy" alt="" src="${esc(th.url)}">` : ''}<span>${esc(src.url.replace(/^https?:\/\/(www\.)?/, ''))}</span></a>`;
+  }
+  return '';
+}
+let hlsP;
+const loadHls = () => hlsP ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js'; s.onload = ok; s.onerror = no; document.head.append(s) });
+async function play(box){
+  const {hls, fb, gif} = box.dataset;
+  const poster = box.querySelector('img')?.src;
+  const v = document.createElement('video');
+  v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); if (poster) v.poster = poster;
+  if (gif){ v.loop = true; v.muted = true }
+  box.classList.remove('vid'); box.replaceChildren(v);
+  if (hls && v.canPlayType('application/vnd.apple.mpegurl')) v.src = hls;
+  else if (hls){
+    try { await loadHls(); if (window.Hls?.isSupported()){ const h = new Hls(); h.loadSource(hls); h.attachMedia(v) } else v.src = fb }
+    catch { v.src = fb }
+  } else v.src = fb;
+  v.play()?.catch(() => {});
+}
+
+/* ---------- post rendering ---------- */
+const P = {};
+const head = p => `<div class="meta"><a class="sr" href="#/r/${esc(p.subreddit)}">r/${esc(p.subreddit)}</a><span>·</span>${p.author && p.author !== '[deleted]' ? `<a href="#/u/${esc(p.author)}">u/${esc(p.author)}</a>` : '<span>[deleted]</span>'}<span>·</span><span title="${new Date(p.created_utc * 1000).toLocaleString()}">${ago(p.created_utc)}</span>${p.stickied ? '<span class="tag pin">Pinned</span>' : ''}${p.over_18 ? '<span class="tag nsfw">NSFW</span>' : ''}${p.spoiler ? '<span class="tag">Spoiler</span>' : ''}${p.link_flair_text ? `<span class="tag">${esc(p.link_flair_text)}</span>` : ''}${p.crosspost_parent_list?.[0] ? `<span>· from <a href="#/r/${esc(p.crosspost_parent_list[0].subreddit)}">r/${esc(p.crosspost_parent_list[0].subreddit)}</a></span>` : ''}</div>`;
+const ext = p => !p.is_self && p.url && !/^(i|v)\.redd\.it$|reddit\.com$|^self\./.test(p.domain || '') && !/^\/r\//.test(p.url);
+const acts = p => `<div class="acts"><span title="Score">${I.up}${p.hide_score ? '•' : num(p.score)}</span><a href="#/c/${p.id}" title="Comments">${I.cm}${num(p.num_comments)}</a>${ext(p) ? `<a class="out" href="${esc(p.url)}" target="_blank" rel="noopener">${I.out}<span>${esc(p.domain)}</span></a>` : ''}<button class="share" data-u="https://www.reddit.com${esc(p.permalink)}" data-t="${esc(p.title)}" aria-label="Share">${I.share}</button></div>`;
+function card(p){
+  P[p.id] = p;
+  const body = (p.crosspost_parent_list?.[0] || p).selftext_html;
+  return `<article class="post">${head(p)}<h2><a href="#/c/${p.id}">${esc(p.title)}</a></h2>${media(p)}${body ? `<div class="md clamp" data-go="${p.id}">${clean(body)}</div>` : ''}${acts(p)}</article>`;
+}
+function full(p){
+  const body = (p.crosspost_parent_list?.[0] || p).selftext_html;
+  return `<article class="post">${head(p)}<h1>${esc(p.title)}</h1>${media(p)}${body ? `<div class="md">${clean(body)}</div>` : ''}${acts(p)}</article>`;
+}
+
+/* ---------- feed state ---------- */
+const SORTS = {
+  r: [['hot','Hot'],['new','New'],['top','Top'],['rising','Rising'],['controversial','Controversial']],
+  u: [['new','New'],['hot','Hot'],['top','Top']],
+  s: [['relevance','Relevant'],['top','Top'],['new','New'],['comments','Most comments']]
+};
+const TIMES = [['hour','Past hour'],['day','Today'],['week','This week'],['month','This month'],['year','This year'],['all','All time']];
+let S = {token:0};
+let seen = new Set();
+const defFeed = () => ({m:'r', sub: subOK(cfg.home) ? cfg.home : 'all', sort:'hot', t:'day'});
+const feedHash = f => f.m === 'u' ? `#/u/${f.user}/${f.sort}/${f.t}` : f.m === 's' ? `#/s/${encodeURIComponent(f.sub || '')}/${encodeURIComponent(f.q)}/${f.sort}/${f.t}` : `#/r/${f.sub}/${f.sort}` + (/top|controversial/.test(f.sort) ? '/' + f.t : '');
+
+function setFeed(f){
+  const key = JSON.stringify(f);
+  if (key === S.key) return;
+  S = {...f, key, after:null, done:false, loading:false, n:0, token: S.token + 1};
+  seen = new Set();
+  $('feed').innerHTML = '';
+  status('');
+  drawHeader();
+  scrollTo(0, 0);
+  load();
+}
+function drawHeader(){
+  const cur = S.m === 'r' ? S.sub.toLowerCase() : '';
+  $('sub').value = S.m === 'r' ? S.sub : S.m === 'u' ? 'u/' + S.user : (S.sub || 'all');
+  $('sub').placeholder = 'all';
+  const isFav = S.m === 'r' && favs.some(x => x.toLowerCase() === cur);
+  $('fav').classList.toggle('on', isFav);
+  $('fav').hidden = S.m !== 'r' || cur === 'all' || cur === 'popular';
+  $('fav').title = isFav ? 'Remove from favourites' : 'Add to favourites';
+  const list = ['all', 'popular', ...favs.filter(x => !/^(all|popular)$/i.test(x))];
+  $('chips').innerHTML = list.map(s => `<a class="chip${s.toLowerCase() === cur ? ' on' : ''}" href="#/r/${esc(s)}">r/${esc(s)}</a>`).join('')
+    + (S.m === 'u' ? `<span class="chip on">u/${esc(S.user)}</span>` : '')
+    + (S.m === 's' ? `<span class="chip on">“${esc(S.q)}”${S.sub ? ' in r/' + esc(S.sub) : ''}</span>` : '');
+  const sorts = SORTS[S.m];
+  const showT = S.m === 's' ? S.sort !== 'new' : /top|controversial/.test(S.sort);
+  $('sorts').innerHTML = sorts.map(([k, l]) => `<a class="chip${k === S.sort ? ' on' : ''}" href="${esc(feedHash({...strip(S), sort:k}))}">${l}</a>`).join('')
+    + (showT ? `<select class="chip" id="tsel" aria-label="Time range">${TIMES.map(([k, l]) => `<option value="${k}"${k === S.t ? ' selected' : ''}>${l}</option>`).join('')}</select>` : '')
+    + `<button class="chip" id="refresh" aria-label="Refresh">${I.refresh}</button>`;
+  $('chips').querySelector('.on')?.scrollIntoView({inline:'nearest', block:'nearest'});
+  document.title = (S.m === 'r' ? 'r/' + S.sub : S.m === 'u' ? 'u/' + S.user : 'Search: ' + S.q) + ' · Skim';
+}
+const strip = s => { const {m, sub, user, q, sort, t} = s; return Object.fromEntries(Object.entries({m, sub, user, q, sort, t}).filter(([, v]) => v !== undefined)) };
+
+function keep(p){
+  if (p.promoted || p.is_created_from_ads_ui || p.author === '[promoted]') return false;
+  if (cfg.hide && p.over_18) return false;
+  if (cfg.pin && p.stickied) return false;
+  if (S.m === 'r' && /^(all|popular)$/i.test(S.sub) && muted().has(String(p.subreddit).toLowerCase())) return false;
+  if (seen.has(p.id)) return false;
+  seen.add(p.id); return true;
+}
+function status(msg, retry){
+  const el = $('status');
+  el.innerHTML = msg ? `<div>${esc(msg)}</div>${retry ? '<button class="btn" id="retry">Try again</button>' : ''}` : '';
+}
+const io = new IntersectionObserver(es => { if (es[0].isIntersecting) load() }, {rootMargin:'1500px 0px'});
+io.observe($('status'));
+
+async function load(){
+  if (S.loading || S.done) return;
+  S.loading = true;
+  const tok = S.token;
+  status('Loading…');
+  try {
+    let path, q = {limit:25};
+    if (S.after) q.after = S.after;
+    if (S.m === 's'){ path = S.sub ? `/r/${S.sub}/search` : '/search'; Object.assign(q, {q:S.q, sort:S.sort, t:S.t, restrict_sr: S.sub ? 1 : 0}) }
+    else if (S.m === 'u'){ path = `/user/${S.user}/submitted`; Object.assign(q, {sort:S.sort, t:S.t}) }
+    else { path = `/r/${S.sub}/${S.sort}`; if (/top|controversial/.test(S.sort)) q.t = S.t }
+    const j = await rj(path, q);
+    if (tok !== S.token) return;
+    const kids = j?.data?.children || [];
+    const posts = kids.filter(c => c.kind === 't3').map(c => c.data).filter(keep);
+    $('feed').insertAdjacentHTML('beforeend', posts.map(card).join(''));
+    S.n += posts.length;
+    S.after = j.data.after;
+    if (!S.after || !kids.length) S.done = true;
+    status(S.done ? (S.n ? 'You’ve reached the end.' : 'Nothing here.') : '');
+  } catch(e){
+    if (tok !== S.token) return;
+    status(e.message || String(e), !e.fatal);
+    if (e.fatal) S.done = true;
+  } finally {
+    if (tok === S.token){
+      S.loading = false;
+      const r = $('status').getBoundingClientRect();
+      if (!S.done && !$('retry') && r.top < innerHeight + 1500) setTimeout(load, 50);
+    }
+  }
+}
+
+/* ---------- comments sheet ---------- */
+let ctok = 0, cur = null, csort = store.get('csort', 'confidence'), fromFeed = false;
+const MORE = {};
+const CSORTS = [['confidence','Best'],['top','Top'],['new','New'],['controversial','Controversial'],['old','Old'],['qa','Q&A']];
+function cm(c, d, p){
+  if (c.kind === 'more'){
+    const x = c.data; MORE[x.id] = {...x, link: p.name};
+    if (!x.count && !x.children?.length) return '';
+    return `<button class="more" data-more="${esc(x.id)}">${x.count ? `${num(x.count)} more repl${x.count === 1 ? 'y' : 'ies'}` : 'Continue this thread'}</button>`;
+  }
+  if (c.kind !== 't1') return '';
+  const x = c.data, kids = x.replies?.data?.children || [];
+  const n = countAll(kids);
+  return `<div class="cm k${d % 6}" id="c_${esc(x.id)}"><div class="ch" data-n="${n ? ' ' + n : ''}">${x.author && x.author !== '[deleted]' ? `<b>${esc(x.author)}</b>` : '<b>[deleted]</b>'}${x.is_submitter ? '<span class="op">OP</span>' : ''}${x.distinguished === 'moderator' ? '<span class="mod">MOD</span>' : ''}${x.author_flair_text ? `<span class="tag">${esc(x.author_flair_text)}</span>` : ''}<span>· ${x.score_hidden ? '•' : num(x.score)} pts · ${ago(x.created_utc)}${x.edited ? ' · edited' : ''}</span>${x.stickied ? '<span class="tag pin">Pinned</span>' : ''}</div><div class="cb md">${clean(x.body_html)}</div><div class="kids">${kids.map(k => cm(k, d + 1, p)).join('')}</div></div>`;
+}
+const countAll = ks => ks.reduce((a, k) => a + (k.kind === 't1' ? 1 + countAll(k.data.replies?.data?.children || []) : (k.data?.count || 0)), 0);
+
+function ctools(){
+  return `<div class="ctools"><span id="ccount"></span><select class="chip" id="csort" aria-label="Sort comments">${CSORTS.map(([k, l]) => `<option value="${k}"${k === csort ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`;
+}
+async function openPost(id){
+  cur = id;
+  const sh = $('sheet');
+  if (sh.hidden){ sh.hidden = false; document.body.classList.add('lock'); sh.scrollTop = 0 }
+  const p = P[id];
+  $('ctitle').textContent = p ? p.title : 'Loading…';
+  $('cbody').innerHTML = (p ? full(p) : '') + `<div class="cwrap">${ctools()}<div id="clist"><p class="note" style="padding:12px 0">Loading comments…</p></div></div>`;
+  const tok = ++ctok;
+  try {
+    const j = await rj('/comments/' + id, {limit:200, sort:csort, depth:8});
+    if (tok !== ctok) return;
+    const post = j[0].data.children[0].data;
+    P[id] = post;
+    $('ctitle').textContent = post.title;
+    if (!p) $('cbody').insertAdjacentHTML('afterbegin', full(post));
+    const kids = j[1].data.children;
+    $('ccount').textContent = num(post.num_comments) + ' comments';
+    $('clist').innerHTML = kids.length ? kids.map(k => cm(k, 0, post)).join('') : '<p class="note" style="padding:12px 0">No comments yet.</p>';
+  } catch(e){
+    if (tok !== ctok) return;
+    $('clist').innerHTML = `<p class="note" style="padding:12px 0">${esc(e.message)}</p><button class="btn" id="cretry">Try again</button>`;
+  }
+}
+function closeSheet(){
+  if ($('sheet').hidden) return;
+  $('sheet').hidden = true; document.body.classList.remove('lock'); cur = null; ctok++;
+  $('sheet').querySelectorAll('video').forEach(v => v.pause());
+}
+async function loadMore(btn){
+  const m = MORE[btn.dataset.more]; if (!m) return;
+  btn.disabled = true; btn.textContent = 'Loading…';
+  const p = P[cur];
+  const parentDepth = el => { let d = 0, e = el.parentElement; while (e && e.id !== 'clist'){ if (e.classList.contains('cm')) d++; e = e.parentElement } return d };
+  const depth = parentDepth(btn);
+  try {
+    let things;
+    if (m.children?.length && m.count){
+      const j = await rj('/api/morechildren', {api_type:'json', link_id:m.link, children:m.children.slice(0, 100).join(','), sort:csort, limit_children:false});
+      const list = j.json?.data?.things || [];
+      const byName = {}; const top = [];
+      for (const t of list){ t.data.replies = {data:{children:[]}}; byName[t.data.name || 't1_' + t.data.id] = t }
+      for (const t of list){ const par = byName[t.data.parent_id]; (par ? par.data.replies.data.children : top).push(t) }
+      if (m.children.length > 100) top.push({kind:'more', data:{...m, id:m.id + '_r', children:m.children.slice(100), count:m.count - 100}});
+      things = top;
+    } else {
+      const pid = m.parent_id.replace(/^t1_/, '');
+      const j = await rj(`/comments/${cur}/_/${pid}`, {limit:200, sort:csort, depth:8});
+      things = j[1].data.children[0]?.data?.replies?.data?.children || [];
+    }
+    btn.outerHTML = things.map(k => cm(k, depth, p)).join('') || '';
+  } catch(e){
+    btn.disabled = false; btn.textContent = 'Couldn’t load. Tap to retry.';
+  }
+}
+
+/* ---------- routing ---------- */
+function route(){
+  const parts = location.hash.replace(/^#\/?/, '').split('/').map(s => { try { return decodeURIComponent(s) } catch { return s } });
+  const [a, b, c, d, e] = parts;
+  if (a === 'c' && b){
+    fromFeed = !!S.key && $('sheet').hidden;
+    if (!S.key) setFeed(defFeed());
+    openPost(b);
+    return;
+  }
+  closeSheet();
+  let f;
+  if (a === 'r' && b) f = {m:'r', sub:b, sort: SORTS.r.some(x => x[0] === c) ? c : 'hot', t: TIMES.some(x => x[0] === d) ? d : 'day'};
+  else if (a === 'u' && b) f = {m:'u', user:b, sort: SORTS.u.some(x => x[0] === c) ? c : 'new', t: TIMES.some(x => x[0] === d) ? d : 'all'};
+  else if (a === 's' && c) f = {m:'s', sub:b || '', q:c, sort: SORTS.s.some(x => x[0] === d) ? d : 'relevance', t: TIMES.some(x => x[0] === e) ? e : 'all'};
+  else f = defFeed();
+  setFeed(f);
+}
+addEventListener('hashchange', route);
+
+/* ---------- events ---------- */
+$('go').addEventListener('submit', ev => {
+  ev.preventDefault();
+  let v = $('sub').value.trim().replace(/^https?:\/\/\S*reddit\.com/i, '').replace(/^\/+/, '');
+  const inn = internal(v.startsWith('r/') || v.startsWith('u/') ? '/' + v : v);
+  if (inn){ location.hash = inn }
+  else { v = v.replace(/^r\//i, ''); if (!v) v = 'all';
+    if (subOK(v)) location.hash = '#/r/' + v;
+    else location.hash = feedHash({m:'s', sub:'', q:v, sort:'relevance', t:'all'});
+  }
+  $('sub').blur();
+});
+$('sub').addEventListener('focus', () => $('sub').select());
+$('sbtn').addEventListener('click', () => {
+  const bar = $('sbar'); bar.hidden = !bar.hidden;
+  $('q').placeholder = S.m === 'r' && !/^(all|popular)$/i.test(S.sub) ? `Search r/${S.sub}` : 'Search all of Reddit';
+  if (!bar.hidden) $('q').focus();
+});
+$('sform').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const q = $('q').value.trim(); if (!q) return;
+  const sub = S.m === 'r' && !/^(all|popular)$/i.test(S.sub) ? S.sub : S.m === 's' ? S.sub : '';
+  location.hash = feedHash({m:'s', sub, q, sort:'relevance', t:'all'});
+  $('q').blur();
+});
+$('fav').addEventListener('click', () => {
+  if (S.m !== 'r') return;
+  const i = favs.findIndex(x => x.toLowerCase() === S.sub.toLowerCase());
+  if (i >= 0){ favs.splice(i, 1); toast('Removed r/' + S.sub) } else { favs.push(S.sub); toast('Added r/' + S.sub + ' to favourites') }
+  store.set('favs', favs); drawHeader();
+});
+const home = () => { if (location.hash === feedHash(defFeed()) || !location.hash) scrollTo({top:0, behavior:'smooth'}); else location.hash = feedHash(defFeed()) };
+$('logo').addEventListener('click', home);
+$('logo').addEventListener('keydown', e => { if (e.key === 'Enter') home() });
+$('totop').addEventListener('click', () => scrollTo({top:0, behavior:'smooth'}));
+addEventListener('scroll', () => $('totop').classList.toggle('show', scrollY > 1500), {passive:true});
+$('close').addEventListener('click', () => { if (fromFeed) history.back(); else location.hash = feedHash(strip(S)) });
+$('cshare').addEventListener('click', () => { const p = P[cur]; if (p) share('https://www.reddit.com' + p.permalink, p.title) });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden && !$('settings').open) $('close').click() });
+
+async function share(url, title){
+  try { if (navigator.share){ await navigator.share({url, title}); return } } catch(e){ if (e.name === 'AbortError') return }
+  try { await navigator.clipboard.writeText(url); toast('Link copied') } catch { toast(url) }
+}
+
+document.addEventListener('change', e => {
+  if (e.target.id === 'tsel') location.hash = feedHash({...strip(S), t:e.target.value});
+  if (e.target.id === 'csort'){ csort = e.target.value; store.set('csort', csort); if (cur) openPost(cur) }
+});
+document.addEventListener('click', e => {
+  const t = e.target;
+  const blur = t.closest('.blur');
+  if (blur && !t.closest('.lk')){ e.preventDefault(); e.stopPropagation(); blur.classList.remove('blur'); return }
+  const nav = t.closest('.gnav');
+  if (nav){ const g = nav.parentElement.querySelector('.gal'); g.scrollBy({left: (nav.classList.contains('n') ? 1 : -1) * g.clientWidth, behavior:'smooth'}); return }
+  const v = t.closest('.vid'); if (v){ e.preventDefault(); play(v); return }
+  const sp = t.closest('.md-spoiler-text'); if (sp){ e.preventDefault(); sp.classList.add('rev'); return }
+  const sh = t.closest('.share'); if (sh){ share(sh.dataset.u, sh.dataset.t); return }
+  const mo = t.closest('.more'); if (mo){ loadMore(mo); return }
+  const ch = t.closest('.ch'); if (ch && !t.closest('a')){ ch.parentElement.classList.toggle('col'); return }
+  const go = t.closest('[data-go]'); if (go && !t.closest('a')){ location.hash = '#/c/' + go.dataset.go; return }
+  if (t.id === 'retry'){ status(''); load(); return }
+  if (t.id === 'cretry' && cur){ openPost(cur); return }
+  if (t.closest('#refresh')){ const f = strip(S); S.key = null; setFeed(f); return }
+});
+document.addEventListener('scroll', e => {
+  const g = e.target; if (!g.classList?.contains('gal')) return;
+  const b = g.parentElement.querySelector('.badge');
+  if (b) b.textContent = (Math.round(g.scrollLeft / g.clientWidth) + 1) + '/' + g.children.length;
+}, true);
+
+/* settings */
+const SF = {home:'s-home', blur:'s-blur', hide:'s-hide', spoil:'s-spoil', gif:'s-gif', pin:'s-pin', mute:'s-mute'};
+$('gear').addEventListener('click', () => {
+  for (const [k, id] of Object.entries(SF)){ const el = $(id); if (el.type === 'checkbox') el.checked = !!cfg[k]; else el.value = cfg[k] }
+  $('settings').showModal();
+});
+$('settings').addEventListener('close', () => {
+  if ($('settings').returnValue !== 'ok') return;
+  for (const [k, id] of Object.entries(SF)){ const el = $(id); cfg[k] = el.type === 'checkbox' ? el.checked : el.value.trim() }
+  cfg.home = cfg.home.replace(/^\/?r\//i, '') || 'all';
+  store.set('settings', cfg);
+  const f = strip(S); S.key = null; setFeed(f);
+  toast('Settings saved');
+});
+
+route();
+}
+</script>
+</body>
+</html>
