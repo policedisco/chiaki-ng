@@ -590,6 +590,7 @@ $('cshare').addEventListener('click', () => { const p = P[cur]; if (p) share('ht
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden && !$('settings').open) $('close').click() });
 
 async function share(url, title){
+  if (window.SkimAndroid){ SkimAndroid.share(url, title || ''); return }
   try { if (navigator.share){ await navigator.share({url, title}); return } } catch(e){ if (e.name === 'AbortError') return }
   try { await navigator.clipboard.writeText(url); toast('Link copied') } catch { toast(url) }
 }

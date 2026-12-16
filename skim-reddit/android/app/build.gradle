@@ -1,0 +1,47 @@
+plugins { id 'com.android.application' }
+
+// Optional release signing: create keystore.properties next to settings.gradle with
+// storeFile, storePassword, keyAlias, keyPassword. Without it, release builds use the debug key.
+def ksFile = rootProject.file('keystore.properties')
+def ks = new Properties()
+if (ksFile.exists()) ksFile.withInputStream { ks.load(it) }
+
+android {
+    namespace 'app.skim.reader'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'app.skim.reader'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs {
+        release {
+            if (ksFile.exists()) {
+                storeFile rootProject.file(ks['storeFile'])
+                storePassword ks['storePassword']
+                keyAlias ks['keyAlias']
+                keyPassword ks['keyPassword']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ksFile.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets { main { assets.srcDirs += layout.buildDirectory.dir('webassets').get().asFile } }
+}
+
+// The app ships the same single-file web app as ../index.html.
+def copyWeb = tasks.register('copyWeb', Copy) {
+    from rootProject.file('../index.html')
+    into layout.buildDirectory.dir('webassets')
+}
+preBuild.dependsOn copyWeb

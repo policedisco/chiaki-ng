@@ -1,0 +1,264 @@
+package app.skim.reader;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Hosts the Skim web app (assets/index.html) in a WebView.
+ *
+ * The page is served from a private https origin so storage and modern web APIs behave as on
+ * the web. Reddit JSON requests are fetched natively and handed back to the page, so the app
+ * does not depend on Reddit's CORS headers.
+ */
+public class MainActivity extends Activity {
+    private static final String APP_HOST = "skim.appassets.local";
+    private static final String APP_URL = "https://" + APP_HOST + "/index.html";
+
+    private FrameLayout root;
+    private WebView web;
+    private View fullscreenView;
+    private WebChromeClient.CustomViewCallback fullscreenCallback;
+    private String userAgent;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        root = new FrameLayout(this);
+        web = new WebView(this);
+        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setSupportMultipleWindows(false);
+        userAgent = s.getUserAgentString();
+        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        web.setBackgroundColor(night ? Color.parseColor("#121315") : Color.parseColor("#E7E4DF"));
+
+        web.addJavascriptInterface(new Bridge(), "SkimAndroid");
+        web.setWebViewClient(new Client());
+        web.setWebChromeClient(new Chrome());
+
+        if (state != null && web.restoreState(state) != null) return;
+        String hash = hashFor(getIntent());
+        web.loadUrl(APP_URL + (hash != null ? hash : ""));
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String hash = hashFor(intent);
+        if (hash != null) web.evaluateJavascript("location.hash=" + jsString(hash), null);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        web.saveState(out);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        web.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        web.onResume();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (fullscreenView != null) {
+            exitFullscreen();
+        } else if (web.canGoBack()) {
+            web.goBack();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        web.destroy();
+        super.onDestroy();
+    }
+
+    /** Maps an incoming reddit.com / redd.it link to the web app's route. */
+    private static String hashFor(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getData() == null) return null;
+        Uri u = intent.getData();
+        String host = u.getHost() == null ? "" : u.getHost();
+        String path = u.getPath() == null ? "" : u.getPath();
+        if (host.equals("redd.it")) {
+            Matcher m = Pattern.compile("^/(\\w+)").matcher(path);
+            return m.find() ? "#/c/" + m.group(1) : null;
+        }
+        Matcher m = Pattern.compile("^(?:/r/\\w+)?/comments/(\\w+)").matcher(path);
+        if (m.find()) return "#/c/" + m.group(1);
+        m = Pattern.compile("^/r/(\\w+)").matcher(path);
+        if (m.find()) return "#/r/" + m.group(1);
+        m = Pattern.compile("^/u(?:ser)?/([\\w-]+)").matcher(path);
+        if (m.find()) return "#/u/" + m.group(1);
+        return null;
+    }
+
+    private static String jsString(String s) {
+        return "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'";
+    }
+
+    private void openExternal(Uri uri) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
+        } catch (ActivityNotFoundException ignored) {
+        }
+    }
+
+    private void exitFullscreen() {
+        if (fullscreenView == null) return;
+        root.removeView(fullscreenView);
+        fullscreenView = null;
+        web.setVisibility(View.VISIBLE);
+        WindowInsetsController c = getWindow().getInsetsController();
+        if (c != null) c.show(WindowInsets.Type.systemBars());
+        if (fullscreenCallback != null) fullscreenCallback.onCustomViewHidden();
+        fullscreenCallback = null;
+    }
+
+    private class Client extends WebViewClient {
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+            Uri u = req.getUrl();
+            if (APP_HOST.equals(u.getHost())) return false;
+            openExternal(u);
+            return true;
+        }
+
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+            Uri u = req.getUrl();
+            String host = u.getHost() == null ? "" : u.getHost();
+            if (host.equals(APP_HOST)) return serveAsset(u.getPath());
+            if ((host.equals("reddit.com") || host.endsWith(".reddit.com"))
+                    && "GET".equalsIgnoreCase(req.getMethod())
+                    && u.getPath() != null && u.getPath().endsWith(".json")) {
+                return fetchReddit(u.toString());
+            }
+            return null;
+        }
+
+        private WebResourceResponse serveAsset(String path) {
+            if (path == null || path.equals("/") || path.isEmpty()) path = "/index.html";
+            String name = path.substring(1);
+            try {
+                InputStream in = getAssets().open(name);
+                String mime = name.endsWith(".html") ? "text/html" : name.endsWith(".js") ? "text/javascript"
+                        : name.endsWith(".css") ? "text/css" : name.endsWith(".png") ? "image/png" : "application/octet-stream";
+                return new WebResourceResponse(mime, "utf-8", in);
+            } catch (IOException e) {
+                return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
+            }
+        }
+
+        private WebResourceResponse fetchReddit(String url) {
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Access-Control-Allow-Origin", "*");
+            headers.put("Cache-Control", "no-store");
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(20000);
+                c.setInstanceFollowRedirects(true);
+                c.setRequestProperty("User-Agent", userAgent);
+                c.setRequestProperty("Accept", "application/json");
+                int code = c.getResponseCode();
+                InputStream body = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                if (body == null) body = new ByteArrayInputStream(new byte[0]);
+                String reason = c.getResponseMessage();
+                if (reason == null || reason.trim().isEmpty()) reason = code < 400 ? "OK" : "Error";
+                return new WebResourceResponse("application/json", "utf-8", code, reason, headers, body);
+            } catch (IOException e) {
+                // Let the WebView try the request itself.
+                return null;
+            }
+        }
+    }
+
+    private class Chrome extends WebChromeClient {
+        @Override
+        public void onShowCustomView(View view, CustomViewCallback callback) {
+            if (fullscreenView != null) {
+                callback.onCustomViewHidden();
+                return;
+            }
+            fullscreenView = view;
+            fullscreenCallback = callback;
+            view.setBackgroundColor(Color.BLACK);
+            root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            web.setVisibility(View.GONE);
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                c.hide(WindowInsets.Type.systemBars());
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        }
+
+        @Override
+        public void onHideCustomView() {
+            exitFullscreen();
+        }
+    }
+
+    /** Exposed to the page as window.SkimAndroid. */
+    private class Bridge {
+        @JavascriptInterface
+        public void share(String url, String title) {
+            runOnUiThread(() -> {
+                Intent send = new Intent(Intent.ACTION_SEND)
+                        .setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, url);
+                if (title != null && !title.isEmpty()) send.putExtra(Intent.EXTRA_SUBJECT, title);
+                startActivity(Intent.createChooser(send, "Share"));
+            });
+        }
+
+        @JavascriptInterface
+        public void openExternal(String url) {
+            runOnUiThread(() -> MainActivity.this.openExternal(Uri.parse(url)));
+        }
+    }
+}
