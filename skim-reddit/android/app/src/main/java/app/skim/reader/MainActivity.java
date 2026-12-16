@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -26,6 +27,7 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -40,6 +42,7 @@ import java.util.regex.Pattern;
 public class MainActivity extends Activity {
     private static final String APP_HOST = "skim.appassets.local";
     private static final String APP_URL = "https://" + APP_HOST + "/index.html";
+    private static final int REQ_LOGIN = 1;
 
     private FrameLayout root;
     private WebView web;
@@ -80,6 +83,12 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         String hash = hashFor(intent);
         if (hash != null) web.evaluateJavascript("location.hash=" + jsString(hash), null);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == REQ_LOGIN) web.evaluateJavascript("window.skimAfterLogin&&skimAfterLogin()", null);
     }
 
     @Override
@@ -205,7 +214,16 @@ public class MainActivity extends Activity {
                 c.setInstanceFollowRedirects(true);
                 c.setRequestProperty("User-Agent", userAgent);
                 c.setRequestProperty("Accept", "application/json");
+                // Reddit only serves this data to signed-in users, so send the session from the login screen.
+                CookieManager cm = CookieManager.getInstance();
+                String cookies = cm.getCookie(url);
+                if (cookies != null && !cookies.isEmpty()) c.setRequestProperty("Cookie", cookies);
                 int code = c.getResponseCode();
+                for (Map.Entry<String, List<String>> h : c.getHeaderFields().entrySet()) {
+                    if (h.getKey() != null && h.getKey().equalsIgnoreCase("Set-Cookie")) {
+                        for (String v : h.getValue()) cm.setCookie(url, v);
+                    }
+                }
                 InputStream body = code >= 400 ? c.getErrorStream() : c.getInputStream();
                 if (body == null) body = new ByteArrayInputStream(new byte[0]);
                 String reason = c.getResponseMessage();
@@ -254,6 +272,24 @@ public class MainActivity extends Activity {
                 if (title != null && !title.isEmpty()) send.putExtra(Intent.EXTRA_SUBJECT, title);
                 startActivity(Intent.createChooser(send, "Share"));
             });
+        }
+
+        @JavascriptInterface
+        public boolean isLoggedIn() {
+            return LoginActivity.isLoggedIn();
+        }
+
+        @JavascriptInterface
+        public void login() {
+            runOnUiThread(() -> startActivityForResult(new Intent(MainActivity.this, LoginActivity.class), REQ_LOGIN));
+        }
+
+        @JavascriptInterface
+        public void logout() {
+            runOnUiThread(() -> CookieManager.getInstance().removeAllCookies(ok -> {
+                CookieManager.getInstance().flush();
+                web.evaluateJavascript("window.skimAfterLogin&&skimAfterLogin()", null);
+            }));
         }
 
         @JavascriptInterface

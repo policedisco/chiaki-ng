@@ -166,6 +166,7 @@ dialog .foot{display:flex;justify-content:space-between;align-items:center;gap:8
     <label class="opt"><input type="checkbox" id="s-gif">Autoplay GIFs</label>
     <label class="opt"><input type="checkbox" id="s-pin">Hide pinned posts</label>
     <label class="txt">Hide these subreddits from r/all and r/popular (comma separated)<textarea id="s-mute" rows="2" autocapitalize="off" spellcheck="false" placeholder="e.g. politics, nba"></textarea></label>
+    <div class="foot" id="acct" hidden><span id="acct-t"></span><span id="acct-b"></span></div>
     <p class="note">Settings and favourites are stored only in this browser. No account, no tracking, no ads.</p>
     <div class="foot"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn pri" value="ok" id="s-save">Save</button></div>
   </form>
@@ -211,6 +212,8 @@ const toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.ad
 const subOK = s => /^[A-Za-z0-9_]{2,21}$/.test(s);
 
 /* ---------- reddit fetch, with host fallback ---------- */
+const ANDROID = !!window.SkimAndroid;
+const signedIn = () => { try { return ANDROID && SkimAndroid.isLoggedIn() } catch { return false } };
 const HOSTS = ['https://www.reddit.com', 'https://old.reddit.com', 'https://api.reddit.com'];
 let hostI = 0;
 async function rj(path, q = {}){
@@ -222,7 +225,7 @@ async function rj(path, q = {}){
       const r = await fetch(HOSTS[i] + path + '.json?' + qs, {credentials:'omit'});
       if (r.status === 404) throw Object.assign(new Error('Not found. Check the name and try again.'), {fatal:1});
       if (r.status === 429){ err = new Error('Reddit is rate-limiting requests. Wait a minute, then try again.'); continue }
-      if (r.status === 403){ err = new Error('Reddit refused the request. The subreddit may be private, banned or quarantined, or Reddit may be blocking your network (VPNs are often blocked).'); continue }
+      if (r.status === 403){ err = Object.assign(new Error(signedIn() ? 'Reddit refused the request. The subreddit may be private, banned or quarantined, or your sign-in may have expired.' : ANDROID ? 'Reddit now only shows its content to signed-in users. Sign in once and Skim will keep you signed in.' : 'Reddit now blocks anonymous access, so this web version can’t load feeds. Use the Skim Android app and sign in.'), {login: ANDROID}); continue }
       if (!r.ok){ err = new Error('Reddit returned an error ('+r.status+').'); continue }
       const j = await r.json();
       if (j && j.reason && !j.data) throw Object.assign(new Error('This subreddit is '+j.reason+'.'), {fatal:1});
@@ -414,9 +417,10 @@ function keep(p){
   if (seen.has(p.id)) return false;
   seen.add(p.id); return true;
 }
-function status(msg, retry){
+const loginBtn = '<button class="btn pri" data-login>Sign in to Reddit</button> ';
+function status(msg, retry, login){
   const el = $('status');
-  el.innerHTML = msg ? `<div>${esc(msg)}</div>${retry ? '<button class="btn" id="retry">Try again</button>' : ''}` : '';
+  el.innerHTML = msg ? `<div>${esc(msg)}</div>${login ? loginBtn : ''}${retry ? '<button class="btn" id="retry">Try again</button>' : ''}` : '';
 }
 const io = new IntersectionObserver(es => { if (es[0].isIntersecting) load() }, {rootMargin:'1500px 0px'});
 io.observe($('status'));
@@ -443,7 +447,7 @@ async function load(){
     status(S.done ? (S.n ? 'You’ve reached the end.' : 'Nothing here.') : '');
   } catch(e){
     if (tok !== S.token) return;
-    status(e.message || String(e), !e.fatal);
+    status(e.message || String(e), !e.fatal, e.login);
     if (e.fatal) S.done = true;
   } finally {
     if (tok === S.token){
@@ -494,7 +498,7 @@ async function openPost(id){
     $('clist').innerHTML = kids.length ? kids.map(k => cm(k, 0, post)).join('') : '<p class="note" style="padding:12px 0">No comments yet.</p>';
   } catch(e){
     if (tok !== ctok) return;
-    $('clist').innerHTML = `<p class="note" style="padding:12px 0">${esc(e.message)}</p><button class="btn" id="cretry">Try again</button>`;
+    $('clist').innerHTML = `<p class="note" style="padding:12px 0">${esc(e.message)}</p>${e.login ? loginBtn : ''}<button class="btn" id="cretry">Try again</button>`;
   }
 }
 function closeSheet(){
@@ -611,6 +615,8 @@ document.addEventListener('click', e => {
   const mo = t.closest('.more'); if (mo){ loadMore(mo); return }
   const ch = t.closest('.ch'); if (ch && !t.closest('a')){ ch.parentElement.classList.toggle('col'); return }
   const go = t.closest('[data-go]'); if (go && !t.closest('a')){ location.hash = '#/c/' + go.dataset.go; return }
+  if (t.closest('[data-login]')){ SkimAndroid.login(); return }
+  if (t.id === 'logout'){ SkimAndroid.logout(); $('settings').close(); toast('Signed out'); return }
   if (t.id === 'retry'){ status(''); load(); return }
   if (t.id === 'cretry' && cur){ openPost(cur); return }
   if (t.closest('#refresh')){ const f = strip(S); S.key = null; setFeed(f); return }
@@ -625,6 +631,12 @@ document.addEventListener('scroll', e => {
 const SF = {home:'s-home', blur:'s-blur', hide:'s-hide', spoil:'s-spoil', gif:'s-gif', pin:'s-pin', mute:'s-mute'};
 $('gear').addEventListener('click', () => {
   for (const [k, id] of Object.entries(SF)){ const el = $(id); if (el.type === 'checkbox') el.checked = !!cfg[k]; else el.value = cfg[k] }
+  if (ANDROID){
+    const on = signedIn();
+    $('acct').hidden = false;
+    $('acct-t').textContent = on ? 'Signed in to Reddit' : 'Not signed in';
+    $('acct-b').innerHTML = on ? '<button type="button" class="btn" id="logout">Sign out</button>' : '<button type="button" class="btn pri" data-login>Sign in</button>';
+  }
   $('settings').showModal();
 });
 $('settings').addEventListener('close', () => {
@@ -635,6 +647,13 @@ $('settings').addEventListener('close', () => {
   const f = strip(S); S.key = null; setFeed(f);
   toast('Settings saved');
 });
+
+// Called by the Android app after signing in or out.
+window.skimAfterLogin = () => {
+  if ($('settings').open) $('settings').close();
+  const f = strip(S); S.key = null; setFeed(f);
+  if (cur) openPost(cur);
+};
 
 route();
 }
