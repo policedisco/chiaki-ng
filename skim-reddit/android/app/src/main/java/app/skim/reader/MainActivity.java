@@ -49,12 +49,16 @@ public class MainActivity extends Activity {
     private View fullscreenView;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private String userAgent;
+    private RedditFetcher fetcher;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         root = new FrameLayout(this);
         web = new WebView(this);
+        // Hidden reddit.com page used for fetching; it sits underneath the app's own view.
+        fetcher = new RedditFetcher(this);
+        root.addView(fetcher.view, new FrameLayout.LayoutParams(1, 1));
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
 
@@ -88,7 +92,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == REQ_LOGIN) web.evaluateJavascript("window.skimAfterLogin&&skimAfterLogin()", null);
+        if (request == REQ_LOGIN) {
+            fetcher.reload();
+            web.evaluateJavascript("window.skimAfterLogin&&skimAfterLogin()", null);
+        }
     }
 
     @Override
@@ -123,6 +130,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        fetcher.destroy();
         web.destroy();
         super.onDestroy();
     }
@@ -185,6 +193,12 @@ public class MainActivity extends Activity {
             if ((host.equals("reddit.com") || host.endsWith(".reddit.com"))
                     && "GET".equalsIgnoreCase(req.getMethod())
                     && u.getPath() != null && u.getPath().endsWith(".json")) {
+                try {
+                    WebResourceResponse r = fetcher.fetch(u);
+                    if (r != null) return r;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
                 return fetchReddit(u.toString());
             }
             return null;
@@ -207,13 +221,17 @@ public class MainActivity extends Activity {
             Map<String, String> headers = new HashMap<>();
             headers.put("Access-Control-Allow-Origin", "*");
             headers.put("Cache-Control", "no-store");
+            headers.put("Access-Control-Expose-Headers", "X-Skim-Via");
+            headers.put("X-Skim-Via", "native");
             try {
                 HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                 c.setConnectTimeout(15000);
                 c.setReadTimeout(20000);
                 c.setInstanceFollowRedirects(true);
                 c.setRequestProperty("User-Agent", userAgent);
-                c.setRequestProperty("Accept", "application/json");
+                c.setRequestProperty("Accept", "application/json, text/plain, */*");
+                c.setRequestProperty("Accept-Language", java.util.Locale.getDefault().toLanguageTag() + ",en;q=0.8");
+                c.setRequestProperty("Referer", "https://www.reddit.com/");
                 // Reddit only serves this data to signed-in users, so send the session from the login screen.
                 CookieManager cm = CookieManager.getInstance();
                 String cookies = cm.getCookie(url);
@@ -288,6 +306,7 @@ public class MainActivity extends Activity {
         public void logout() {
             runOnUiThread(() -> CookieManager.getInstance().removeAllCookies(ok -> {
                 CookieManager.getInstance().flush();
+                fetcher.reload();
                 web.evaluateJavascript("window.skimAfterLogin&&skimAfterLogin()", null);
             }));
         }

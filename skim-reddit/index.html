@@ -231,7 +231,8 @@ async function rj(path, q = {}, host){
       const txt = await r.clone().text().catch(() => '');
       let summary;
       try { const pj = JSON.parse(txt); const ch = pj?.data?.children; summary = Array.isArray(ch) ? ch.length + ' items' + (pj.data.dist != null ? ', dist ' + pj.data.dist : '') : txt.slice(0, 160) } catch { summary = txt.slice(0, 160).replace(/\s+/g, ' ') }
-      DIAG.push(`${r.status} ${url.replace('https://', '')}\n    → ${summary}`);
+      const via = r.headers.get('x-skim-via');
+      DIAG.push(`${r.status} ${url.replace('https://', '')}${via ? ' [' + via + ']' : ''}\n    → ${summary}`);
       if (DIAG.length > 30) DIAG.shift();
       if (r.status === 404) throw Object.assign(new Error('Not found. Check the name and try again.'), {fatal:1});
       if (r.status === 429){ err = new Error('Reddit is rate-limiting requests. Wait a minute, then try again.'); continue }
