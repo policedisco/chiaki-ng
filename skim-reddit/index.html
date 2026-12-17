@@ -241,7 +241,7 @@ async function rj(path, q = {}, host){
       let j;
       try { j = JSON.parse(txt) } catch { err = new Error('Reddit sent back a page Skim couldn’t read.'); continue }
       if (j && j.reason && !j.data) throw Object.assign(new Error('This subreddit is '+j.reason+'.'), {fatal:1});
-      hostI = i; return j;
+      if (!host) hostI = i; return j;
     } catch(e){
       if (e.fatal) throw e;
       if (e instanceof TypeError) DIAG.push(`ERR ${url.replace('https://', '')}\n    → ${e.message}`);
@@ -494,12 +494,16 @@ async function load(){
 /* ---------- comments sheet ---------- */
 let ctok = 0, cur = null, csort = store.get('csort', 'confidence'), fromFeed = false;
 const MORE = {};
+let moreN = 0;
 const CSORTS = [['confidence','Best'],['top','Top'],['new','New'],['controversial','Controversial'],['old','Old'],['qa','Q&A']];
 function cm(c, d, p){
   if (c.kind === 'more'){
-    const x = c.data; MORE[x.id] = {...x, link: p.name};
-    if (!x.count && !x.children?.length) return '';
-    return `<button class="more" data-more="${esc(x.id)}">${x.count ? `${num(x.count)} more repl${x.count === 1 ? 'y' : 'ies'}` : 'Continue this thread'}</button>`;
+    // A "more" with no ids is Reddit's "continue this thread" for replies nested too deep;
+    // those all share the id "_", so key each one separately.
+    const x = c.data, key = 'm' + (++moreN);
+    if (!x.count && !x.children?.length && !/^t1_/.test(x.parent_id || '')) return '';
+    MORE[key] = {...x, link: p.name};
+    return `<button class="more" data-more="${key}">${x.count && x.children?.length ? `${num(x.count)} more repl${x.count === 1 ? 'y' : 'ies'}` : 'Continue this thread'}</button>`;
   }
   if (c.kind !== 't1') return '';
   const x = c.data, kids = x.replies?.data?.children || [];
@@ -549,7 +553,10 @@ async function loadMore(btn){
     let things;
     if (m.children?.length && m.count){
       const j = await rj('/api/morechildren', {api_type:'json', link_id:m.link, children:m.children.slice(0, 100).join(','), sort:csort, limit_children:false});
-      const list = j.json?.data?.things || [];
+      const errs = j.json?.errors;
+      if (errs?.length) throw new Error(errs.map(e => Array.isArray(e) ? e.join(': ') : String(e)).join('; '));
+      const list = j.json?.data?.things;
+      if (!Array.isArray(list)) throw new Error('unexpected reply from Reddit');
       const byName = {}; const top = [];
       for (const t of list){ t.data.replies = {data:{children:[]}}; byName[t.data.name || 't1_' + t.data.id] = t }
       for (const t of list){ const par = byName[t.data.parent_id]; (par ? par.data.replies.data.children : top).push(t) }
@@ -558,11 +565,13 @@ async function loadMore(btn){
     } else {
       const pid = m.parent_id.replace(/^t1_/, '');
       const j = await rj(`/comments/${cur}/_/${pid}`, {limit:200, sort:csort, depth:8});
-      things = j[1].data.children[0]?.data?.replies?.data?.children || [];
+      const parent = j?.[1]?.data?.children?.[0];
+      if (!parent) throw new Error('Reddit returned no replies');
+      things = parent.data?.replies?.data?.children || [];
     }
-    btn.outerHTML = things.map(k => cm(k, depth, p)).join('') || '';
+    btn.outerHTML = things.map(k => cm(k, depth, p)).join('') || '<p class="note">No more replies.</p>';
   } catch(e){
-    btn.disabled = false; btn.textContent = 'Couldn’t load. Tap to retry.';
+    btn.disabled = false; btn.textContent = `Couldn’t load (${e.message || e}). Tap to retry.`;
   }
 }
 
