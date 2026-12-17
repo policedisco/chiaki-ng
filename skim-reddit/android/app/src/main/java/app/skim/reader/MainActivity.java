@@ -193,13 +193,21 @@ public class MainActivity extends Activity {
             if ((host.equals("reddit.com") || host.endsWith(".reddit.com"))
                     && "GET".equalsIgnoreCase(req.getMethod())
                     && u.getPath() != null && u.getPath().endsWith(".json")) {
+                // 1. Reddit's official API, with the signed-in website's own access token.
+                WebResourceResponse api = fetchOauth(u);
+                if (api != null && api.getStatusCode() < 400) return api;
+                // 2. Same-origin fetch from the hidden reddit.com page.
+                WebResourceResponse r = null;
                 try {
-                    WebResourceResponse r = fetcher.fetch(u);
-                    if (r != null) return r;
+                    r = fetcher.fetch(u);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
-                return fetchReddit(u.toString());
+                if (r != null && r.getStatusCode() < 400) return r;
+                // 3. Plain request. If everything fails, report the API's answer, which is the most telling.
+                WebResourceResponse n = fetchReddit(u.toString());
+                if (n != null && n.getStatusCode() < 400) return n;
+                return api != null ? api : r != null ? r : n;
             }
             return null;
         }
@@ -215,6 +223,68 @@ public class MainActivity extends Activity {
             } catch (IOException e) {
                 return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
             }
+        }
+
+        /** The access token reddit.com keeps in its token_v2 cookie while you are signed in. */
+        private String accessToken() {
+            String c = CookieManager.getInstance().getCookie("https://www.reddit.com");
+            if (c == null) return null;
+            for (String part : c.split(";")) {
+                String kv = part.trim();
+                if (kv.startsWith("token_v2=")) return kv.substring(9);
+            }
+            return null;
+        }
+
+        private long lastRefresh;
+
+        private WebResourceResponse fetchOauth(Uri u) {
+            if (!LoginActivity.isLoggedIn()) return null;
+            String token = accessToken();
+            if (token == null || token.isEmpty()) {
+                refreshToken();
+                return null;
+            }
+            String path = u.getEncodedPath();
+            if (path.endsWith(".json")) path = path.substring(0, path.length() - 5);
+            if (path.isEmpty()) path = "/";
+            String url = "https://oauth.reddit.com" + path + (u.getEncodedQuery() != null ? "?" + u.getEncodedQuery() : "");
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(20000);
+                c.setRequestProperty("Authorization", "Bearer " + token);
+                c.setRequestProperty("User-Agent", userAgent);
+                c.setRequestProperty("Accept", "application/json");
+                int code = c.getResponseCode();
+                InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                byte[] body = in == null ? new byte[0] : readAll(in);
+                if (code == 401) refreshToken();
+                Map<String, String> headers = new HashMap<>();
+                headers.put("Access-Control-Allow-Origin", "*");
+                headers.put("Access-Control-Expose-Headers", "X-Skim-Via");
+                headers.put("X-Skim-Via", "oauth");
+                headers.put("Cache-Control", "no-store");
+                return new WebResourceResponse("application/json", "utf-8", code, code < 400 ? "OK" : "Error", headers, new ByteArrayInputStream(body));
+            } catch (IOException e) {
+                return null;
+            }
+        }
+
+        /** Loading reddit.com in the hidden page renews the token_v2 cookie. */
+        private void refreshToken() {
+            long now = System.currentTimeMillis();
+            if (now - lastRefresh < 60_000) return;
+            lastRefresh = now;
+            runOnUiThread(fetcher::reload);
+        }
+
+        private byte[] readAll(InputStream in) throws IOException {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            in.close();
+            return out.toByteArray();
         }
 
         private WebResourceResponse fetchReddit(String url) {
