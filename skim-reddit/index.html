@@ -93,6 +93,8 @@ h1{font-size:22px;line-height:1.25;margin:6px 0 10px;overflow-wrap:anywhere}
 .acts .out{max-width:45%}
 #status{max-width:760px;margin:0 auto 40px;padding:16px;text-align:center;color:var(--mute);font-size:15px}
 #status button{margin-top:10px}
+.diag{margin-top:14px;text-align:start}.diag summary{cursor:pointer;color:var(--ink);padding:8px 0}
+.diag pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:50vh;overflow:auto}
 .btn{height:42px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 #sheet{position:fixed;inset:0;z-index:10;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
@@ -216,22 +218,32 @@ const ANDROID = !!window.SkimAndroid;
 const signedIn = () => { try { return ANDROID && SkimAndroid.isLoggedIn() } catch { return false } };
 const HOSTS = ['https://www.reddit.com', 'https://old.reddit.com', 'https://api.reddit.com'];
 let hostI = 0;
-async function rj(path, q = {}){
+let DIAG = [];
+async function rj(path, q = {}, host){
   const qs = new URLSearchParams({raw_json:1, ...q}).toString();
+  const hosts = host ? [host] : HOSTS.map((_, k) => HOSTS[(hostI + k) % HOSTS.length]);
   let err;
-  for (let k = 0; k < HOSTS.length; k++){
-    const i = (hostI + k) % HOSTS.length;
+  for (const h of hosts){
+    const i = HOSTS.indexOf(h);
+    const url = h + path + '.json?' + qs;
     try {
-      const r = await fetch(HOSTS[i] + path + '.json?' + qs, {credentials:'omit'});
+      const r = await fetch(url, {credentials:'omit'});
+      const txt = await r.clone().text().catch(() => '');
+      let summary;
+      try { const pj = JSON.parse(txt); const ch = pj?.data?.children; summary = Array.isArray(ch) ? ch.length + ' items' + (pj.data.dist != null ? ', dist ' + pj.data.dist : '') : txt.slice(0, 160) } catch { summary = txt.slice(0, 160).replace(/\s+/g, ' ') }
+      DIAG.push(`${r.status} ${url.replace('https://', '')}\n    → ${summary}`);
+      if (DIAG.length > 30) DIAG.shift();
       if (r.status === 404) throw Object.assign(new Error('Not found. Check the name and try again.'), {fatal:1});
       if (r.status === 429){ err = new Error('Reddit is rate-limiting requests. Wait a minute, then try again.'); continue }
       if (r.status === 403){ err = Object.assign(new Error(signedIn() ? 'Reddit refused the request. The subreddit may be private, banned or quarantined, or your sign-in may have expired.' : ANDROID ? 'Reddit now only shows its content to signed-in users. Sign in once and Skim will keep you signed in.' : 'Reddit now blocks anonymous access, so this web version can’t load feeds. Use the Skim Android app and sign in.'), {login: ANDROID}); continue }
       if (!r.ok){ err = new Error('Reddit returned an error ('+r.status+').'); continue }
-      const j = await r.json();
+      let j;
+      try { j = JSON.parse(txt) } catch { err = new Error('Reddit sent back a page Skim couldn’t read.'); continue }
       if (j && j.reason && !j.data) throw Object.assign(new Error('This subreddit is '+j.reason+'.'), {fatal:1});
       hostI = i; return j;
     } catch(e){
       if (e.fatal) throw e;
+      if (e instanceof TypeError) DIAG.push(`ERR ${url.replace('https://', '')}\n    → ${e.message}`);
       err = e instanceof TypeError ? new Error('Couldn’t reach Reddit. Check your connection. If you use a VPN or content blocker, Reddit may be blocking anonymous access.') : e;
     }
   }
@@ -418,9 +430,10 @@ function keep(p){
   seen.add(p.id); return true;
 }
 const loginBtn = '<button class="btn pri" data-login>Sign in to Reddit</button> ';
-function status(msg, retry, login){
+function status(msg, retry, login, diag){
   const el = $('status');
-  el.innerHTML = msg ? `<div>${esc(msg)}</div>${login ? loginBtn : ''}${retry ? '<button class="btn" id="retry">Try again</button>' : ''}` : '';
+  const d = diag && DIAG.length ? `<details class="diag"><summary>What Reddit sent back</summary><pre id="diag">${esc((ANDROID ? 'Signed in: ' + (signedIn() ? 'yes' : 'no') + '\n' : '') + DIAG.join('\n'))}</pre><button class="btn" id="copydiag">Copy</button></details>` : '';
+  el.innerHTML = msg ? `<div>${esc(msg)}</div>${login ? loginBtn : ''}${retry ? '<button class="btn" id="retry">Try again</button>' : ''}${d}` : '';
 }
 const io = new IntersectionObserver(es => { if (es[0].isIntersecting) load() }, {rootMargin:'1500px 0px'});
 io.observe($('status'));
@@ -436,7 +449,25 @@ async function load(){
     if (S.m === 's'){ path = S.sub ? `/r/${S.sub}/search` : '/search'; Object.assign(q, {q:S.q, sort:S.sort, t:S.t, restrict_sr: S.sub ? 1 : 0}) }
     else if (S.m === 'u'){ path = `/user/${S.user}/submitted`; Object.assign(q, {sort:S.sort, t:S.t}) }
     else { path = `/r/${S.sub}/${S.sort}`; if (/top|controversial/.test(S.sort)) q.t = S.t }
-    const j = await rj(path, q);
+    // Reddit sometimes returns an empty listing for one URL form while another works,
+    // so on an empty first page try alternatives and stick with whichever returns posts.
+    const vs = [[path, q]];
+    if (S.m === 'r'){
+      if (S.sort === 'hot') vs.push([`/r/${S.sub}`, q]);
+      vs.push([path, {...q, t: q.t || 'day'}], [path + '/', q], [path, {...q, geo_filter:'GLOBAL'}], [path, q, 'https://old.reddit.com']);
+    }
+    if (!S.after) DIAG = [];
+    let j, lastErr, got = false;
+    const order = S.after ? [S.variant || 0] : vs.map((_, i) => i);
+    for (const i of order){
+      try {
+        j = await rj(...vs[i]);
+        got = true;
+        if (j?.data?.children?.length){ S.variant = i; break }
+      } catch(e){ lastErr = e; if (!got) throw e; break }
+      if (tok !== S.token) return;
+    }
+    if (!got) throw lastErr;
     if (tok !== S.token) return;
     const kids = j?.data?.children || [];
     const posts = kids.filter(c => c.kind === 't3').map(c => c.data).filter(keep);
@@ -444,10 +475,11 @@ async function load(){
     S.n += posts.length;
     S.after = j.data.after;
     if (!S.after || !kids.length) S.done = true;
-    status(S.done ? (S.n ? 'You’ve reached the end.' : 'Nothing here.') : '');
+    if (S.done && !S.n) status(kids.length ? 'Every post here was hidden by your settings.' : 'Reddit returned no posts for this feed.', true, false, true);
+    else status(S.done ? 'You’ve reached the end.' : '');
   } catch(e){
     if (tok !== S.token) return;
-    status(e.message || String(e), !e.fatal, e.login);
+    status(e.message || String(e), !e.fatal, e.login, true);
     if (e.fatal) S.done = true;
   } finally {
     if (tok === S.token){
@@ -617,7 +649,8 @@ document.addEventListener('click', e => {
   const go = t.closest('[data-go]'); if (go && !t.closest('a')){ location.hash = '#/c/' + go.dataset.go; return }
   if (t.closest('[data-login]')){ SkimAndroid.login(); return }
   if (t.id === 'logout'){ SkimAndroid.logout(); $('settings').close(); toast('Signed out'); return }
-  if (t.id === 'retry'){ status(''); load(); return }
+  if (t.id === 'copydiag'){ const txt = $('diag').textContent; const sel = () => { const r = document.createRange(); r.selectNodeContents($('diag')); getSelection().removeAllRanges(); getSelection().addRange(r) }; try { navigator.clipboard.writeText(txt).then(() => toast('Copied'), () => { sel(); toast(document.execCommand('copy') ? 'Copied' : 'Text selected: copy it from the menu') }) } catch { sel() } return }
+  if (t.id === 'retry'){ if (!S.n){ const f = strip(S); S.key = null; setFeed(f) } else { status(''); load() } return }
   if (t.id === 'cretry' && cur){ openPost(cur); return }
   if (t.closest('#refresh')){ const f = strip(S); S.key = null; setFeed(f); return }
 });
