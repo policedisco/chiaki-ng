@@ -308,7 +308,8 @@ function gallery(src){
   const ratio = f.x && f.y ? Math.max(.56, Math.min(1.6, f.y / f.x)) : 1;
   const slides = items.map(({it, m}) => {
     const p = (m.p || []).find(r => r.x >= maxW()) || m.s;
-    if (m.e === 'AnimatedImage' && m.s?.mp4) return `<div><video src="${esc(m.s.mp4)}" muted loop playsinline ${cfg.gif ? 'autoplay' : 'controls'} preload="metadata"></video></div>`;
+    if (m.e === 'AnimatedImage' && m.s?.mp4) return cfg.gif ? `<div><video class="gifv" data-src="${esc(m.s.mp4)}" muted loop playsinline preload="none"></video></div>` : `<div><video src="${esc(m.s.mp4)}" muted loop playsinline controls preload="metadata"></video></div>`;
+    if (m.e === 'AnimatedImage' && m.s?.gif) return `<div><img loading="lazy" alt="" src="${esc(m.s.gif)}"></div>`;
     const u = p?.u || p?.gif || m.s?.u || m.s?.gif;
     return u ? `<div><img loading="lazy" alt="${esc(it.caption || '')}" src="${esc(u)}"></div>` : '';
   }).join('');
@@ -322,8 +323,11 @@ function media(p){
   const pv = pick(im);
   const rv = src.secure_media?.reddit_video || src.media?.reddit_video || src.preview?.reddit_video_preview;
   if (src.is_gallery && src.media_metadata && src.gallery_data) return wrap(gallery(src));
+  // Autoplaying GIF: only gets its source while on screen (see watchGifs).
+  const gifVideo = (u, pw) => wrap(`<video class="gifv" data-src="${esc(u)}" ${pw ? `poster="${esc(pw.url)}"` : ''} muted loop playsinline preload="none"${ar(pw?.width, pw?.height)}></video><span class="badge">GIF</span>`);
   if (rv){
     const gif = rv.is_gif;
+    if (gif && rv.fallback_url && cfg.gif && !why) return gifVideo(rv.fallback_url, pv);
     return wrap(`${pv ? `<img loading="lazy" alt=""${ar(pv.width, pv.height)} src="${esc(pv.url)}">` : `<div style="aspect-ratio:${rv.width || 16}/${rv.height || 9}"></div>`}<button class="play" aria-label="Play video">${I.play}</button>${rv.duration && !gif ? `<span class="badge">${fmtDur(rv.duration)}</span>` : ''}`,
       `vid" data-hls="${esc(rv.hls_url || '')}" data-fb="${esc(rv.fallback_url || '')}" data-gif="${gif ? 1 : ''}`);
   }
@@ -331,9 +335,13 @@ function media(p){
   const gifv = /^https?:\/\/i\.imgur\.com\/\w+\.gifv$/i.test(src.url || '') ? src.url.replace(/\.gifv$/i, '.mp4') : null;
   if (mp4 || gifv){
     const v = mp4 ? mp4.url : gifv;
-    if (cfg.gif && !why) return wrap(`<video src="${esc(v)}" ${pv ? `poster="${esc(pv.url)}"` : ''} muted loop playsinline autoplay preload="metadata"${ar(pv?.width, pv?.height)}></video>`);
+    if (cfg.gif && !why) return gifVideo(v, pv);
     return wrap(`${pv ? `<img loading="lazy" alt=""${ar(pv.width, pv.height)} src="${esc(pv.url)}">` : '<div style="aspect-ratio:16/9"></div>'}<button class="play" aria-label="Play">${I.play}</button><span class="badge">GIF</span>`, `vid" data-fb="${esc(v)}" data-gif="1`);
   }
+  // Animated GIF with no MP4 copy: show the GIF itself, not the still preview.
+  const animated = im?.variants?.gif ? pick(im.variants.gif) : null;
+  if (animated) return wrap(`<img loading="lazy" alt=""${ar(animated.width, animated.height)} src="${esc(animated.url)}">`);
+  if (/^https?:\/\/(i\.redd\.it|i\.imgur\.com)\/.+\.gif$/i.test(src.url || '')) return wrap(`<img loading="lazy" alt=""${ar(pv?.width, pv?.height)} src="${esc(src.url)}">`);
   if (pv && (src.post_hint === 'image' || /\.(jpe?g|png|webp|gif)(\?|$)/i.test(src.url || '')))
     return wrap(`<img loading="lazy" alt=""${ar(pv.width, pv.height)} src="${esc(pv.url)}">`);
   if (/^https?:\/\/(i\.redd\.it|i\.imgur\.com)\/.+\.(jpe?g|png|webp|gif)$/i.test(src.url || ''))
@@ -347,6 +355,22 @@ function media(p){
 }
 let hlsP;
 const loadHls = () => hlsP ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js'; s.onload = ok; s.onerror = no; document.head.append(s) });
+const gifIO = new IntersectionObserver(es => {
+  for (const e of es){
+    const v = e.target;
+    if (e.isIntersecting){
+      if (!v.getAttribute('src')){ v.src = v.dataset.src; v.muted = true }
+      v.play()?.catch(() => {});
+    } else if (v.getAttribute('src')){
+      // Free the decoder: phones can only decode a few videos at once.
+      v.pause(); v.removeAttribute('src'); v.load();
+    }
+  }
+}, {rootMargin:'150px 0px'});
+function watchGifs(root){
+  for (const v of root.querySelectorAll('video.gifv:not([data-w])')){ v.dataset.w = 1; gifIO.observe(v) }
+}
+new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) watchGifs(n.parentElement || n) }).observe(document.body, {childList:true, subtree:true});
 async function play(box){
   const {hls, fb, gif} = box.dataset;
   const poster = box.querySelector('img')?.src;
@@ -354,11 +378,24 @@ async function play(box){
   v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); if (poster) v.poster = poster;
   if (gif){ v.loop = true; v.muted = true }
   box.classList.remove('vid'); box.replaceChildren(v);
-  if (hls && v.canPlayType('application/vnd.apple.mpegurl')) v.src = hls;
-  else if (hls){
-    try { await loadHls(); if (window.Hls?.isSupported()){ const h = new Hls(); h.loadSource(hls); h.attachMedia(v) } else v.src = fb }
-    catch { v.src = fb }
-  } else v.src = fb;
+  // If anything goes wrong, fall back to the plain MP4 (no sound on Reddit videos, but it plays).
+  let fellBack = false;
+  const fallback = () => { if (fellBack || !fb) return; fellBack = true; v._hls?.destroy(); v.src = fb; v.play()?.catch(() => {}) };
+  v.addEventListener('error', fallback);
+  if (gif || !hls) v.src = fb;
+  else {
+    // hls.js first: Android's WebView says it can play HLS natively but often can't.
+    let ok = false;
+    try {
+      await loadHls();
+      if (window.Hls?.isSupported()){
+        const h = new Hls(); v._hls = h;
+        h.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) fallback() });
+        h.loadSource(hls); h.attachMedia(v); ok = true;
+      }
+    } catch {}
+    if (!ok){ if (v.canPlayType('application/vnd.apple.mpegurl')) v.src = hls; else fallback() }
+  }
   v.play()?.catch(() => {});
 }
 
